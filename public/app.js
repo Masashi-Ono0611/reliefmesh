@@ -48,7 +48,7 @@ function render() {
   $('#meshes').innerHTML = a ? a.scores.map((m) => `
     <div class="card mesh ${m.hazard >= 80 ? 'hot' : m.hazard >= 50 ? 'warm' : ''}">
       <div class="card-head"><b>${m.meshId}</b><span>${esc(m.name)}</span></div>
-      <div class="kv"><span>${m.weather.temperature_2m}°C · RH ${m.weather.relative_humidity_2m}% · WBGT≈${m.wbgt}</span></div>
+      <div class="kv"><span>${esc(m.weather.temperature_2m)}°C · RH ${esc(m.weather.relative_humidity_2m)}% · WBGT≈${esc(m.wbgt)}</span></div>
       <label>Hazard</label>${bar(m.hazard, 'hz')}
       <label>Humanitarian need</label>${bar(m.need, 'nd')}
       <label>Evidence confidence</label>${bar(m.confidence, 'cf')}
@@ -96,7 +96,7 @@ function render() {
       <a class="btn small ghost" href="/voucher/${v.claimId}" target="_blank">Print voucher</a></div>`).join('') : '<p class="empty">Vouchers are issued when aid is locked for residents without a phone.</p>'
 
   // 6 reverted
-  const rev = live.filter((e) => e.status === 'reverted' || e.status === 'gone')
+  const rev = live.filter((e) => e.status === 'reverted')
   $('#reverted').innerHTML = rev.length ? rev.map((e) => `<div class="rev">↩ ${e.amount} RLUSD back to <b>${esc(e.donorName)}</b> from unclaimed escrow for ${esc(e.beneficiaryRef)} ${link(e.cancelUrl, 'EscrowCancel ↗')}</div>`).join('') : '<p class="empty">Nothing has expired yet.</p>'
 
   // 7 activity

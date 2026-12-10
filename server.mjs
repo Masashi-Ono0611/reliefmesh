@@ -18,6 +18,8 @@ const DATA_DIR = process.env.DATA_DIR ?? 'data'
 const STATE_FILE = `${DATA_DIR}/state.json`
 const REGISTRY = JSON.parse(fs.readFileSync(new URL('./fixtures/registry.json', import.meta.url))).residents
 const CRED = { eligible: 'RM_ELIGIBLE_HEATWAVE', vulnerable: 'RM_VULNERABLE_HOUSEHOLD' }
+// Only an authorized relief hub may redeem vouchers. Demo default is printed at startup; set HUB_KEY in deployment.
+const HUB_KEY = process.env.HUB_KEY ?? 'demo-hub-key'
 
 const w = loadWallets()
 for (const r of ['donorA', 'donorB', 'gov', 'hub', 'benA', 'benB', 'benC'])
@@ -94,9 +96,13 @@ async function verifyEligibility(mockId) {
   const wallet = walletOf(res)
   const grants = [CRED.eligible, ...(res.vulnerable ? [CRED.vulnerable] : [])]
   for (const name of grants) {
-    if ((await checkCredential(client, wallet.address, w.gov.address, name)).ok) continue
-    const c = await issueCredential(client, w.gov, wallet.address, name, { ttlSeconds: 7 * 24 * 3600 })
-    log('credential', `Municipality issued ${name} to ${mockId} (${res.mesh})`, c.hash)
+    const existing = await checkCredential(client, wallet.address, w.gov.address, name)
+    if (existing.ok) continue
+    if (existing.expired) throw new Error(`${name} for ${mockId} is expired; reset the demo to reissue`)
+    if (existing.reason === 'not found') {
+      const c = await issueCredential(client, w.gov, wallet.address, name, { ttlSeconds: 7 * 24 * 3600 })
+      log('credential', `Municipality issued ${name} to ${mockId} (${res.mesh})`, c.hash)
+    }
     // Disconnected residents' custodial account is operated by the relief hub; connected residents accept in their app.
     const a = await acceptCredential(client, wallet, w.gov.address, name)
     log('credential', `${mockId} accepted ${name}${res.connected ? '' : ' (custodial account, via relief hub)'}`, a.hash)
@@ -111,22 +117,25 @@ async function disburse() {
     const wallet = walletOf(res)
     if (!wallet) continue
     if (!(await checkCredential(client, wallet.address, w.gov.address, CRED.eligible)).ok) continue
-    const already = recordsFor(wallet.address).some((e) => ['locked', 'released'].includes(e.status) && e.programId === `${SCENARIO.event.id}:day1`)
-    if (already) continue
+    const program = `${SCENARIO.event.id}:day1`
+    const mine = recordsFor(wallet.address).filter((e) => e.programId === program && e.status !== 'failed')
     const ms = meshScore(res.mesh)
+    const keysForVoucher = []
     const expires = res.walletRole === 'benC' ? DEMO_EXPIRY : BASE_EXPIRY
     for (const ent of entitlements(res, ms)) {
+      if (mine.some((e) => e.donorId === ent.donor)) continue // already created once (any outcome): never recreate
       const r = await createAidEscrow(client, w[ent.donor], {
         donorId: ent.donor, beneficiary: wallet.address, beneficiaryRef: res.mockId, meshId: res.mesh,
-        programId: `${SCENARIO.event.id}:day1`, ruleVersion: `${RULE_VERSION}/${ent.rule}`, amount: ent.amount,
+        programId: program, ruleVersion: `${RULE_VERSION}/${ent.rule}`, amount: ent.amount,
         expiresInSeconds: expires, rule: { requiredCredentials: ent.requiredCredentials, note: ent.when },
       })
       log('escrow', `${ent.name} locked ${ent.amount} RLUSD for ${res.mockId} (${res.mesh}, ${ent.rule}), expires in ${Math.round(expires / 60)} min`, r.hash)
       created.push(escrowKey(w[ent.donor].address, r.seq))
+      keysForVoucher.push(escrowKey(w[ent.donor].address, r.seq))
     }
-    if (!res.connected) {
+    if (!res.connected && keysForVoucher.length) {
       const claimId = newClaimId()
-      state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, status: 'issued', issuedAt: new Date().toISOString() }
+      state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, escrowKeys: keysForVoucher, status: 'issued', issuedAt: new Date().toISOString() }
       log('voucher', `PaperClaim voucher ${claimId} issued to ${res.mockId} (${res.mesh}: no phone / comms outage)`)
     }
   }
@@ -136,6 +145,9 @@ async function disburse() {
 
 async function claim(key, mockId) {
   const res = residentByMock(mockId)
+  const rec = listEscrowRecords()[key]
+  if (!res || !walletOf(res) || !rec || rec.beneficiary !== walletOf(res).address) throw new Error('escrow does not belong to this resident')
+  if (!res.connected) throw new Error('this resident has no phone: redeem the paper voucher at a relief hub')
   const r = await authorizeAndFinish(client, key, walletOf(res), { issuer: w.gov.address }).catch((e) => ({ ok: false, reason: e.message }))
   log(r.ok ? 'claim' : 'denied', r.ok ? `${mockId} claimed escrow ${key}` : `${mockId} claim of ${key} denied: ${r.reason}`, r.hash)
   return r
@@ -144,22 +156,29 @@ async function claim(key, mockId) {
 async function redeemVoucher(claimId) {
   const v = state.vouchers[claimId]
   if (!v) { log('denied', `Voucher ${claimId} rejected: unknown claim ID`); return { ok: false, reason: 'unknown claim ID' } }
-  if (v.status !== 'issued') { log('denied', `Voucher ${claimId} rejected: already ${v.status} at ${v.redeemedAt}`); return { ok: false, reason: `already ${v.status}` } }
-  v.status = 'redeeming'; save() // one-time use: mark before touching the ledger
+  if (v.status === 'redeemed') { log('denied', `Voucher ${claimId} rejected: already redeemed at ${v.redeemedAt}`); return { ok: false, reason: 'already redeemed' } }
+  const records = listEscrowRecords()
   const results = []
-  for (const e of recordsFor(v.beneficiary).filter((e) => e.status === 'locked')) {
-    const r = await authorizeAndFinish(client, e.key, w.hub, { issuer: w.gov.address }).catch((err) => ({ ok: false, reason: err.message }))
-    log(r.ok ? 'claim' : 'denied', r.ok ? `Relief hub redeemed ${claimId}: released ${e.amount} RLUSD from ${DONOR_PROGRAMS[e.donorId].name} to ${v.mockId}'s custodial account` : `Hub redemption of ${e.key} denied: ${r.reason}`, r.hash)
-    results.push({ key: e.key, ...r })
+  for (const key of v.escrowKeys ?? []) { // only the escrows this voucher was issued for
+    const e = records[key]
+    if (!e || e.status !== 'locked') continue
+    const r = await authorizeAndFinish(client, key, w.hub, { issuer: w.gov.address }).catch((err) => ({ ok: false, reason: err.message }))
+    log(r.ok ? 'claim' : 'denied', r.ok ? `Relief hub redeemed ${claimId}: released ${e.amount} RLUSD from ${DONOR_PROGRAMS[e.donorId].name} to ${v.mockId}'s custodial account` : `Hub redemption of ${key} denied: ${r.reason}`, r.hash)
+    results.push({ key, ...r })
   }
-  v.status = 'redeemed'; v.redeemedAt = new Date().toISOString(); save()
-  return { ok: results.some((r) => r.ok), results }
+  const after = listEscrowRecords()
+  const allDone = (v.escrowKeys ?? []).every((k) => after[k]?.status !== 'locked')
+  const anyReleased = (v.escrowKeys ?? []).some((k) => after[k]?.status === 'released')
+  if (allDone) { v.status = anyReleased ? 'redeemed' : 'void'; v.redeemedAt = new Date().toISOString() } else v.status = 'partial'
+  save()
+  if (!results.length) return { ok: false, reason: v.status === 'void' ? 'nothing left to release (expired)' : 'nothing to release' }
+  return { ok: results.every((r) => r.ok), status: v.status, results }
 }
 
 // Day 2: re-assess, then open small daily tranches with a short window. Residents who could not report
 // (disconnected) are NOT dropped: silence keeps them in, and their tranche goes to the voucher route.
 async function nextDay() {
-  state.day += 1
+  const day = state.day + 1 // committed only after every tranche exists, so a retry reuses the same day
   await assess()
   const created = []
   for (const res of REGISTRY) {
@@ -168,21 +187,22 @@ async function nextDay() {
     if (!(await checkCredential(client, wallet.address, w.gov.address, CRED.eligible)).ok) continue
     const ms = meshScore(res.mesh)
     if (!ms || ms.hazard < 50) continue
-    const program = `${SCENARIO.event.id}:day${state.day}`
+    const program = `${SCENARIO.event.id}:day${day}`
     if (recordsFor(wallet.address).some((e) => e.programId === program)) continue
     const r = await createAidEscrow(client, w.donorA, {
       donorId: 'donorA', beneficiary: wallet.address, beneficiaryRef: res.mockId, meshId: res.mesh, programId: program,
       ruleVersion: `${RULE_VERSION}/daily`, amount: DONOR_PROGRAMS.donorA.dailyAmount, expiresInSeconds: DAILY_EXPIRY,
       rule: { requiredCredentials: [CRED.eligible], note: 'daily tranche while hazard stays >= 50' },
     })
-    log('escrow', `Day ${state.day} tranche: ${DONOR_PROGRAMS.donorA.dailyAmount} RLUSD locked for ${res.mockId}${res.connected ? '' : ' (no report received: kept in, routed to voucher)'}, claim window ${Math.round(DAILY_EXPIRY / 60)} min`, r.hash)
+    log('escrow', `Day ${day} tranche: ${DONOR_PROGRAMS.donorA.dailyAmount} RLUSD locked for ${res.mockId}${res.connected ? '' : ' (no report received: kept in, routed to voucher)'}, claim window ${Math.round(DAILY_EXPIRY / 60)} min`, r.hash)
     created.push(r)
     if (!res.connected) {
       const claimId = newClaimId()
-      state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, status: 'issued', issuedAt: new Date().toISOString(), day: state.day }
-      log('voucher', `Day ${state.day} PaperClaim voucher ${claimId} issued to ${res.mockId}`)
+      state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, escrowKeys: [escrowKey(w.donorA.address, r.seq)], status: 'issued', issuedAt: new Date().toISOString(), day }
+      log('voucher', `Day ${day} PaperClaim voucher ${claimId} issued to ${res.mockId}`)
     }
   }
+  state.day = day
   save()
   return { created: created.length }
 }
@@ -194,6 +214,9 @@ async function keeper() {
 }
 
 async function resetDemo() {
+  const store = process.env.RELIEF_STORE ?? `${DATA_DIR}/escrows.json`
+  const open = Object.values(listEscrowRecords()).filter((e) => e.status === 'locked' || e.status === 'pending')
+  if (open.length) throw new Error(`${open.length} escrows still open; let them expire and run the keeper before resetting`)
   for (const res of REGISTRY) {
     const wallet = walletOf(res)
     if (!wallet) continue
@@ -204,15 +227,10 @@ async function resetDemo() {
       log('reset', `Revoked ${name} of ${res.mockId}`, d.hash)
     }
   }
-  const store = process.env.RELIEF_STORE ?? `${DATA_DIR}/escrows.json`
-  if (fs.existsSync(store)) {
-    const s = JSON.parse(fs.readFileSync(store, 'utf8'))
-    const open = Object.values(s.escrows).filter((e) => e.status === 'locked')
-    if (open.length) throw new Error(`${open.length} escrows still locked; let them expire and run the keeper before resetting`)
-    fs.renameSync(store, `${DATA_DIR}/escrows.${Date.now()}.archive.json`)
-  }
+  if (fs.existsSync(store)) fs.renameSync(store, `${DATA_DIR}/escrows.${Date.now()}.archive.json`)
   state = blank(); save()
   log('reset', 'Demo reset: credentials revoked, escrow ledger archived')
+  return { ok: true }
 }
 
 // ---------- http ----------
@@ -227,7 +245,8 @@ app.post('/api/assess', route(() => assess()))
 app.post('/api/eligibility/:mockId', route((req) => verifyEligibility(req.params.mockId)))
 app.post('/api/disburse', route(() => disburse()))
 app.post('/api/claim', route((req) => claim(req.body.key, req.body.mockId)))
-app.post('/api/hub/redeem', route((req) => redeemVoucher(String(req.body.claimId ?? '').trim().toUpperCase())))
+app.post('/api/hub/redeem', (req, res, next) => (req.get('x-hub-key') === HUB_KEY ? next() : res.status(401).json({ error: 'relief hub key required' })),
+  route((req) => redeemVoucher(String(req.body.claimId ?? '').trim().toUpperCase())))
 app.post('/api/next-day', route(() => nextDay()))
 app.post('/api/keeper', route(() => keeper()))
 app.post('/api/reset', route(() => resetDemo()))
@@ -245,4 +264,4 @@ app.get('/voucher/:claimId', async (req, res) => {
 // optional automatic keeper so expiry + reversion happens without anyone pressing a button
 if (process.env.KEEPER_AUTO !== '0') setInterval(() => serial(() => keeper()).catch(() => {}), 20_000)
 
-app.listen(PORT, () => console.log(`ReliefMesh on ${PUBLIC_URL}  (gov ${w.gov.address}, hub ${w.hub.address})`))
+app.listen(PORT, () => console.log(`ReliefMesh on ${PUBLIC_URL}  (gov ${w.gov.address}, hub ${w.hub.address}, hub key ${process.env.HUB_KEY ? 'from HUB_KEY' : 'demo-hub-key'})`))

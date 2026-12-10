@@ -7,3 +7,5 @@ secrets/
 .DS_Store
 data/
 refs/
+data-*/
+demo/raw/

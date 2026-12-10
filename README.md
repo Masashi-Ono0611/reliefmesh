@@ -6,6 +6,10 @@ Built for the XRPL Hackathon at Blockchain Kaigi 2026 (Tokyo), heatwave track.
 
 > **One sentence:** ReliefMesh locks each donor's RLUSD in its own XRPL TokenEscrow per resident, releases it only after the resident's on-ledger Credential is checked, and lets the ledger itself return every unclaimed allocation to the donor who gave it, which a bank transfer or a database cannot do as well.
 
+## Demo video
+
+[demo/reliefmesh-demo.mp4](demo/reliefmesh-demo.mp4) (under 5 minutes, captions only). It was recorded by driving the real dashboard against XRPL Testnet: every credential, escrow, release, rejection and reversion in it is a live transaction. Re-record with `bash scripts/make-demo-video.sh` (needs `npx playwright install chromium` and ffmpeg).
+
 ## What it does
 
 1. **Disaster intelligence**: replays a real Tokyo heat day (Open-Meteo archive, 2025-08-05 14:00) and classifies field reports into per-mesh **Hazard**, **Humanitarian need** and **Evidence confidence**. A mesh we cannot see (comms outage) is flagged as an information gap and gets a guaranteed share, never a lower one. [Method](docs/scoring.md)
@@ -38,6 +42,8 @@ node server.mjs                     # http://localhost:3000
 ```
 
 ### Demo click path (about 5 minutes)
+
+The dashboard is the **operator console** (municipality + programme staff); in a deployment it sits behind staff login. The relief hub page needs the hub key (`HUB_KEY`, demo default `demo-hub-key`). Set `PUBLIC_URL` to an address phones can reach if you want voucher QR codes to open the hub page.
 
 **Run assessment** → **Verify ID** for SYN-0001, SYN-0002, SYN-0003 and SYN-0099 (rejected) → **Lock aid in escrow** → **Claim** SYN-0001's two escrows → **Open hub scanner**, then paste SYN-0002's voucher ID and redeem; redeem it again to see it rejected → **Day + 1** → wait for SYN-0003's 2-minute window to lapse; the keeper reverts it. **Reset demo** revokes the demo credentials and archives the escrow vault, once no escrow is locked.
 
@@ -87,7 +93,7 @@ CLI equivalents: `node scripts/p0-escrow-spike.mjs` (RLUSD escrow create / finis
 |---|---|---|
 | Ineligible person claims | Release only after the authorization service reads the required credentials from one validated ledger. Out-of-zone applicants are refused credentials | Real registry and KYC integration; multiple credential issuers (municipality + NGO) |
 | Fulfillment leak (anyone with it can finish) | Fulfillments live only in the server vault (file mode 600) and are never returned by the API. The escrow destination is fixed, so a leak cannot redirect funds, only release them early to the right person | HSM or KMS for the vault, per-escrow access logs, or a ledger-native credential gate when available |
-| Voucher theft or copying | The QR holds only a claim ID; single use is marked before touching the ledger; ID check at the hub; payout goes to the resident's custodial account, never to the bearer | Signed vouchers with a hub-specific allowance, offline used-list sync, photo-ID binding |
+| Voucher theft or copying | The QR holds only a claim ID; redemption needs the hub key; a voucher releases only the escrows it was issued for and becomes single use once they are settled (a partial failure can be retried); ID check at the hub; payout goes to the resident's custodial account, never to the bearer | Signed vouchers with a hub-specific allowance, offline used-list sync, photo-ID binding |
 | Double claim across hubs while offline | PoC hubs are online | Per-hub issuance quotas, local used-lists, reconciliation when connectivity returns |
 | Compromised hub or keeper key | The keeper can only cancel expired escrows (funds go back to the donor); the hub can only finish towards the fixed destination | Hub credential (`RELIEF_HUB`) plus DepositAuth on custodial accounts, multisig for hubs, key rotation |
 | Scoring manipulation (fake posts) | Source weighting, duplicate removal, confidence shown separately, deterministic versioned rules | Signed data sources (Wellbian Labs signs readings at source), anomaly review, human sign-off before allocation |
@@ -102,6 +108,8 @@ Real ID and registry integration and real credential issuers; mainnet RLUSD with
 
 - **P0**: RLUSD EscrowCreate → EscrowFinish ([create](https://testnet.xrpl.org/transactions/90B2356B370ACD90974C6F238A62B589B3D04E21FD023FF296320DAE763E7D73), [finish](https://testnet.xrpl.org/transactions/5DCE1B6804484CFF1F6A0B147CC25B815DC71B4383612D2E1B1CCADF948E6A60)) and EscrowCreate → expiry → EscrowCancel ([create](https://testnet.xrpl.org/transactions/7287163CA020D764A38AA95DF78F61269BE168066D57010515E120836FFC7577), [cancel](https://testnet.xrpl.org/transactions/6384BDA392F4F4576142E0C0F551148ACF3D21AFEB9A1103713CCCBD7FE98EF2)).
 - **P1** (`scripts/p1-flow.mjs`): credentials, two donors' escrows to one resident, hub redemption, a denied top-up (missing credential), a late claim rejected with `tecNO_PERMISSION`, and keeper reversion per donor. All balances matched the expected values.
+- **Second-model review** (Codex) on each PR; all findings fixed and re-verified on Testnet (e.g. voucher bound to its own escrows, hub key, claim ownership check, single-ledger credential checks, persist-before-submit, resilient keeper).
+- **Docker**: `docker compose up --build` on an empty volume bootstrapped fresh wallets, RLUSD and the server in about a minute; smoke-tested credentials, escrows and claims.
 - **App**: full click path through the API. donorA 80 → 66 (5 + 5 released, 5 reverted, 2 + 2 day-2 tranches locked), donorB 80 → 77, voucher replay and an unknown claim ID rejected, applicant outside the zones rejected.
 
 ## Docs

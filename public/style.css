@@ -4,6 +4,7 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 * { box-sizing: border-box; }
+html { overflow-anchor: none; } /* re-renders must not shift the viewport */
 body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
 body.busy { cursor: progress; }
 body.busy button { opacity: .5; pointer-events: none; }

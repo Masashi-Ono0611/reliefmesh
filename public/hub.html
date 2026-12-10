@@ -17,22 +17,26 @@
       <li>Hand over cash or goods locally; settlement is already on the ledger.</li>
     </ol>
     <form id="f"><input id="claim" placeholder="RM-XXXXXXXXXX" autocomplete="off"><button>Verify &amp; redeem</button></form>
+    <p class="fine">Hub key: <input id="key" type="password" style="font:inherit;padding:2px 6px" autocomplete="off"> (stored in this browser only; demo default <code>demo-hub-key</code>)</p>
     <div id="out"></div>
   </section>
 </main>
 <script>
 const q = new URLSearchParams(location.search).get('claim')
 if (q) document.getElementById('claim').value = q
+const keyEl = document.getElementById('key')
+keyEl.value = localStorage.getItem('hubKey') || 'demo-hub-key'
+keyEl.addEventListener('change', () => localStorage.setItem('hubKey', keyEl.value))
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault()
   const out = document.getElementById('out')
   out.innerHTML = '<p class="fine">Verifying on XRPL…</p>'
-  const r = await fetch('/api/hub/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ claimId: document.getElementById('claim').value }) })
+  const r = await fetch('/api/hub/redeem', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-key': keyEl.value }, body: JSON.stringify({ claimId: document.getElementById('claim').value }) })
   const j = await r.json()
   if (!r.ok || !j.ok) { out.innerHTML = `<div class="verdict bad">Rejected: ${(j.error || j.reason || 'denied').replace(/</g, '&lt;')}</div>`; return }
-  out.innerHTML = '<div class="verdict ok">Redeemed</div>' + j.results.map((x) =>
+  out.innerHTML = `<div class="verdict ${j.status === 'redeemed' ? 'ok' : 'bad'}">${j.status === 'redeemed' ? 'Redeemed' : 'Partially redeemed: retry'}</div>` + j.results.map((x) =>
     x.ok ? `<div class="rev">Released ${x.key} · <a target=_blank href="https://testnet.xrpl.org/transactions/${x.hash}">EscrowFinish ↗</a></div>`
-         : `<div class="rev bad">Not released ${x.key}: ${x.reason}</div>`).join('')
+         : `<div class="rev bad">Not released ${x.key}: ${String(x.reason).replace(/</g, '&lt;')}</div>`).join('')
 })
 </script>
 </body>
