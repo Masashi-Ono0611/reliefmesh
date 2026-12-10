@@ -14,15 +14,33 @@ const LSF_ACCEPTED = 0x00010000
 export const credentialType = (name) => convertStringToHex(name)
 
 // ---------- local vault for fulfillments (the authorization service's only secret) ----------
+// Every mutation is a synchronous read-modify-write of one record (no await in between) followed by an
+// atomic rename, so concurrent async flows in this process never overwrite each other's records.
 function loadStore() {
   return fs.existsSync(STORE) ? JSON.parse(fs.readFileSync(STORE, 'utf8')) : { escrows: {} }
 }
-function saveStore(s) {
+function writeStore(s) {
   fs.mkdirSync(path.dirname(STORE), { recursive: true })
-  fs.writeFileSync(STORE, JSON.stringify(s, null, 2), { mode: 0o600 })
+  const tmp = `${STORE}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(s, null, 2), { mode: 0o600 })
+  fs.renameSync(tmp, STORE)
 }
+function putRecord(key, rec) {
+  const s = loadStore()
+  s.escrows[key] = rec
+  writeStore(s)
+}
+function patchRecord(key, patch) {
+  const s = loadStore()
+  s.escrows[key] = { ...s.escrows[key], ...patch }
+  writeStore(s)
+  return s.escrows[key]
+}
+const getRecord = (key) => loadStore().escrows[key]
 export const escrowKey = (owner, seq) => `${owner}:${seq}`
-export const listEscrowRecords = () => loadStore().escrows
+// Public view: never exposes fulfillments (holding one is enough to release funds).
+export const listEscrowRecords = () =>
+  Object.fromEntries(Object.entries(loadStore().escrows).map(([k, { fulfillment, ...pub }]) => [k, pub]))
 
 // ---------- Credentials ----------
 export async function issueCredential(client, issuerWallet, subject, name, { ttlSeconds = 7 * 24 * 3600, uri } = {}) {
@@ -47,17 +65,23 @@ export async function acceptCredential(client, subjectWallet, issuer, name) {
 }
 
 // Reads the credential from the validated ledger: must exist, be accepted, and not be expired.
-export async function checkCredential(client, subject, issuer, name) {
+// Pass `at` ({ hash, closeTime } from validatedLedger) to evaluate several credentials against one ledger.
+export async function validatedLedger(client) {
+  const l = (await client.request({ command: 'ledger', ledger_index: 'validated' })).result.ledger
+  return { hash: l.ledger_hash, closeTime: l.close_time }
+}
+export async function checkCredential(client, subject, issuer, name, at) {
+  at ??= await validatedLedger(client)
   try {
     const r = await client.request({
       command: 'ledger_entry',
       credential: { subject, issuer, credential_type: credentialType(name) },
-      ledger_index: 'validated',
+      ledger_hash: at.hash,
     })
     const node = r.result.node
     const accepted = (node.Flags & LSF_ACCEPTED) !== 0
-    const ledger = await client.request({ command: 'ledger', ledger_index: 'validated' })
-    const expired = node.Expiration !== undefined && node.Expiration <= ledger.result.ledger.close_time
+    // XRPL treats a credential as expired once ledger close time exceeds Expiration
+    const expired = node.Expiration !== undefined && at.closeTime > node.Expiration
     return { ok: accepted && !expired, accepted, expired, index: r.result.index }
   } catch (e) {
     if (String(e?.data?.error ?? e.message).includes('entryNotFound')) return { ok: false, reason: 'not found' }
@@ -76,7 +100,7 @@ const memo = (obj) => ({
 export async function createAidEscrow(client, donorWallet, { donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount, expiresInSeconds, rule }) {
   const cond = makeCondition()
   const cancelAfter = toRippleTime(new Date(Date.now() + expiresInSeconds * 1000))
-  const res = await submit(client, donorWallet, {
+  const prepared = await client.autofill({
     TransactionType: 'EscrowCreate',
     Account: donorWallet.address,
     Destination: beneficiary,
@@ -85,25 +109,33 @@ export async function createAidEscrow(client, donorWallet, { donorId, beneficiar
     CancelAfter: cancelAfter,
     Memos: [memo({ donor: donorId, ben: beneficiaryRef, mesh: meshId, program: programId, rule: ruleVersion })],
   })
-  const seq = res.tx_json.Sequence
-  const store = loadStore()
-  store.escrows[escrowKey(donorWallet.address, seq)] = {
+  const seq = prepared.Sequence
+  const key = escrowKey(donorWallet.address, seq)
+  // Persist the fulfillment BEFORE submitting, so a crash after validation cannot strand the funds.
+  putRecord(key, {
     owner: donorWallet.address, seq, donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount,
-    rule, cancelAfter, condition: cond.condition, fulfillment: cond.fulfillment, createHash: res.hash, status: 'locked',
+    rule, cancelAfter, condition: cond.condition, fulfillment: cond.fulfillment, status: 'pending',
+  })
+  let res
+  try {
+    res = await submit(client, donorWallet, prepared)
+  } catch (e) {
+    patchRecord(key, { status: 'failed', error: e.message })
+    throw e
   }
-  saveStore(store)
+  patchRecord(key, { status: 'locked', createHash: res.hash })
   return { seq, hash: res.hash, cancelAfter }
 }
 
 // Authorization service: checks the on-ledger credential(s) the donor's rule requires, then finishes the escrow.
 // `submitter` is the beneficiary itself (Route A) or an authorized relief hub (Route B, PaperClaim).
 export async function authorizeAndFinish(client, key, submitter, { issuer }) {
-  const store = loadStore()
-  const rec = store.escrows[key]
+  const rec = getRecord(key)
   if (!rec) throw new Error(`unknown escrow ${key}`)
   if (rec.status !== 'locked') return { ok: false, reason: `already ${rec.status}` }
+  const at = await validatedLedger(client) // all required credentials judged on the same ledger
   for (const name of rec.rule.requiredCredentials) {
-    const c = await checkCredential(client, rec.beneficiary, issuer, name)
+    const c = await checkCredential(client, rec.beneficiary, issuer, name, at)
     if (!c.ok) return { ok: false, reason: `credential ${name} not valid (${c.reason ?? (c.expired ? 'expired' : 'not accepted')})` }
   }
   const res = await submit(client, submitter, {
@@ -114,31 +146,34 @@ export async function authorizeAndFinish(client, key, submitter, { issuer }) {
     Condition: rec.condition,
     Fulfillment: rec.fulfillment,
   })
-  rec.status = 'released'
-  rec.finishHash = res.hash
-  saveStore(store)
+  patchRecord(key, { status: 'released', finishHash: res.hash })
   return { ok: true, hash: res.hash }
 }
 
 // Keeper: cancels every locked escrow whose CancelAfter has passed on the validated ledger.
+// Each outcome is saved immediately; an escrow already gone from the ledger is reconciled, not retried forever.
 export async function runKeeper(client, keeperWallet) {
-  const store = loadStore()
-  const ledger = await client.request({ command: 'ledger', ledger_index: 'validated' })
-  const now = ledger.result.ledger.close_time
+  const { closeTime } = await validatedLedger(client)
   const done = []
-  for (const rec of Object.values(store.escrows)) {
-    if (rec.status !== 'locked' || rec.cancelAfter >= now) continue
-    const res = await submit(client, keeperWallet, {
-      TransactionType: 'EscrowCancel',
-      Account: keeperWallet.address,
-      Owner: rec.owner,
-      OfferSequence: rec.seq,
-    })
-    rec.status = 'reverted'
-    rec.cancelHash = res.hash
-    done.push({ key: escrowKey(rec.owner, rec.seq), hash: res.hash })
+  for (const [key, rec] of Object.entries(loadStore().escrows)) {
+    if (rec.status !== 'locked' || rec.cancelAfter >= closeTime) continue
+    try {
+      const res = await submit(client, keeperWallet, {
+        TransactionType: 'EscrowCancel',
+        Account: keeperWallet.address,
+        Owner: rec.owner,
+        OfferSequence: rec.seq,
+      })
+      patchRecord(key, { status: 'reverted', cancelHash: res.hash })
+      done.push({ key, hash: res.hash })
+    } catch (e) {
+      const gone = await client
+        .request({ command: 'ledger_entry', escrow: { owner: rec.owner, seq: rec.seq }, ledger_index: 'validated' })
+        .then(() => false, (err) => String(err?.data?.error ?? err.message).includes('entryNotFound'))
+      patchRecord(key, gone ? { status: 'gone' } : { lastError: e.message })
+      done.push({ key, error: gone ? 'already gone from ledger (reconciled)' : e.message })
+    }
   }
-  saveStore(store)
   return done
 }
 

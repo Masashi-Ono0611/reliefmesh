@@ -66,7 +66,7 @@ log(`waiting for ledger close time to pass benC escrows' CancelAfter (~${EXPIRY}
 await waitForLedgerTime(client, Math.max(cA.cancelAfter, cB.cancelAfter, bB.cancelAfter))
 const late = await authorizeAndFinish(client, cA.key, w.benC, { issuer: w.gov.address }).catch((e) => ({ ok: false, reason: e.message }))
 log(`benC late claim after expiry: ${late.ok ? 'UNEXPECTEDLY RELEASED' : 'rejected (' + late.reason + ')'}`)
-for (const d of await runKeeper(client, w.hub)) log(`keeper EscrowCancel ${d.key} ${explorerTx(d.hash)}`)
+for (const d of await runKeeper(client, w.hub)) log(`keeper EscrowCancel ${d.key} ${d.hash ? explorerTx(d.hash) : 'ERROR ' + d.error}`)
 
 log('--- balances after:', await bal('donorA'), await bal('donorB'), await bal('benA'), await bal('benB'), await bal('benC'))
 await client.disconnect()
