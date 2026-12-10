@@ -1,0 +1,25 @@
+{
+  "name": "reliefmesh",
+  "version": "1.0.0",
+  "description": "Adaptive Disaster Relief & Programmable Aid Protocol on XRPL (Testnet).",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Masashi-Ono0611/reliefmesh.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Masashi-Ono0611/reliefmesh/issues"
+  },
+  "homepage": "https://github.com/Masashi-Ono0611/reliefmesh#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "xrpl": "^5.4.0"
+  }
+}
