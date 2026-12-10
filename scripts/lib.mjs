@@ -50,6 +50,7 @@ export const explorerAcct = (addr) => `https://testnet.xrpl.org/accounts/${addr}
 
 // PREIMAGE-SHA-256 crypto-condition (RFC draft-thomas-crypto-conditions), binary DER encoding.
 export function makeCondition(preimage = crypto.randomBytes(32)) {
+  if (preimage.length !== 32) throw new Error('preimage must be exactly 32 bytes')
   const fulfillment = Buffer.concat([Buffer.from([0xa0, 0x22, 0x80, 0x20]), preimage])
   const hash = crypto.createHash('sha256').update(preimage).digest()
   const condition = Buffer.concat([Buffer.from([0xa0, 0x25, 0x80, 0x20]), hash, Buffer.from([0x81, 0x01, 0x20])])
@@ -60,5 +61,24 @@ export function makeCondition(preimage = crypto.randomBytes(32)) {
 export const toRippleTime = (date) => Math.floor(date.getTime() / 1000) - 946684800
 
 export function appendEnv(lines) {
-  fs.appendFileSync('.env', lines.join('\n') + '\n', { mode: 0o600 })
+  const prev = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : ''
+  const sep = prev && !prev.endsWith('\n') ? '\n' : ''
+  fs.appendFileSync('.env', sep + lines.join('\n') + '\n', { mode: 0o600 })
+  fs.chmodSync('.env', 0o600) // mode above only applies on creation
+}
+
+export async function rlusdBalance(client, address) {
+  const r = await client.request({ command: 'account_lines', account: address, peer: RLUSD_ISSUER })
+  return r.result.lines.find((l) => l.currency === RLUSD_CURRENCY)?.balance ?? '0'
+}
+
+// Wait until the validated ledger's close time is past a ripple-time instant (e.g. an escrow's CancelAfter).
+export async function waitForLedgerTime(client, rippleTime, timeoutMs = 300_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const r = await client.request({ command: 'ledger', ledger_index: 'validated' })
+    if (r.result.ledger.close_time > rippleTime) return
+    await new Promise((res) => setTimeout(res, 4000))
+  }
+  throw new Error(`ledger close_time did not pass ${rippleTime} within ${timeoutMs}ms`)
 }
