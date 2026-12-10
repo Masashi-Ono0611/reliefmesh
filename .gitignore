@@ -5,3 +5,5 @@ node_modules/
 *.seed
 secrets/
 .DS_Store
+data/
+refs/
