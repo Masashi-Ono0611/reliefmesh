@@ -1,0 +1,14 @@
+services:
+  reliefmesh:
+    build: .
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${HOST_PORT:-3000}}  # set to a LAN/public URL so phones scanning voucher QRs reach the hub
+      HUB_KEY: ${HUB_KEY:-demo-hub-key}
+      DEMO_EXPIRY_SECONDS: "120"   # claim window for the resident who never claims (expiry demo)
+      DAILY_EXPIRY_SECONDS: "600"  # day-2 tranche window
+    volumes:
+      - reliefmesh-data:/app/data  # Testnet seeds + escrow vault live here, never in the image
+volumes:
+  reliefmesh-data:

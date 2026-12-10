@@ -1,0 +1,56 @@
+{
+  "event": {
+    "id": "HEAT-TOKYO-2025-08-05",
+    "name": "Urban heatwave, Tokyo (replay of 2025-08-05 14:00 JST)",
+    "weatherSource": "Open-Meteo historical archive (ERA5-based reanalysis, ~10 km grid). Wellbian Labs 50 m grid is the drop-in upgrade.",
+    "date": "2025-08-05",
+    "hour": "14:00"
+  },
+  "meshes": [
+    {
+      "id": "MESH-A",
+      "name": "Adachi (inland north)",
+      "lat": 35.78, "lon": 139.80,
+      "population": 4200, "elderlyShare": 0.31,
+      "builtUpRatio": 0.86, "greenRatio": 0.07,
+      "coolingCenters": 2
+    },
+    {
+      "id": "MESH-B",
+      "name": "Koto (bayside)",
+      "lat": 35.645, "lon": 139.825,
+      "population": 3800, "elderlyShare": 0.22,
+      "builtUpRatio": 0.62, "greenRatio": 0.24,
+      "coolingCenters": 4
+    },
+    {
+      "id": "MESH-C",
+      "name": "Nerima (inland west)",
+      "lat": 35.735, "lon": 139.62,
+      "population": 3500, "elderlyShare": 0.34,
+      "builtUpRatio": 0.81, "greenRatio": 0.11,
+      "coolingCenters": 1
+    }
+  ],
+  "weatherFallback": {
+    "MESH-A": { "temperature_2m": 38.1, "relative_humidity_2m": 42, "wind_speed_10m": 10.9, "shortwave_radiation": 811 },
+    "MESH-B": { "temperature_2m": 35.6, "relative_humidity_2m": 53, "wind_speed_10m": 15.6, "shortwave_radiation": 798 },
+    "MESH-C": { "temperature_2m": 39.4, "relative_humidity_2m": 38, "wind_speed_10m": 11.2, "shortwave_radiation": 794 }
+  },
+  "infrastructure": {
+    "MESH-A": { "powerOutage": false, "commsOutage": false },
+    "MESH-B": { "powerOutage": false, "commsOutage": false },
+    "MESH-C": { "powerOutage": true, "commsOutage": true }
+  },
+  "reports": [
+    { "id": "r1", "mesh": "MESH-A", "source": "shelter", "minutesAgo": 20, "text": "Community center cooling room is full, elderly residents waiting outside, need water" },
+    { "id": "r2", "mesh": "MESH-A", "source": "ngo", "minutesAgo": 35, "text": "Two apartment blocks report AC failure, several elderly with heat symptoms, need medical check" },
+    { "id": "r3", "mesh": "MESH-A", "source": "public-post", "minutesAgo": 15, "text": "Vending machines near the station sold out of water, very hot" },
+    { "id": "r4", "mesh": "MESH-A", "source": "public-post", "minutesAgo": 14, "text": "vending machines near the station sold out of water - very hot!!" },
+    { "id": "r5", "mesh": "MESH-A", "source": "municipality", "minutesAgo": 40, "text": "Heatstroke alert issued; ambulance calls doubled vs. yesterday" },
+    { "id": "r6", "mesh": "MESH-B", "source": "public-post", "minutesAgo": 25, "text": "Sea breeze helps, parks are crowded but ok, shops open" },
+    { "id": "r7", "mesh": "MESH-B", "source": "shelter", "minutesAgo": 50, "text": "Cooling center has spare capacity and water" },
+    { "id": "r8", "mesh": "MESH-B", "source": "public-post", "minutesAgo": 30, "text": "One elderly neighbour needs water delivery, cannot go out" },
+    { "id": "r9", "mesh": "MESH-C", "source": "ngo", "minutesAgo": 110, "text": "Power outage in residential block, AC down, phones not charging, need water and cooling" }
+  ]
+}

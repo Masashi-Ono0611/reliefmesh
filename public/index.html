@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReliefMesh · Adaptive heat relief on XRPL</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>ReliefMesh</h1>
+    <p class="sub">Programmable, expiring, auditable heat relief · RLUSD on XRPL Testnet</p>
+  </div>
+  <div class="event" id="event"></div>
+</header>
+
+<main>
+  <section id="s1">
+    <div class="sec-head"><span class="num">1</span><h2>Disaster intelligence</h2>
+      <button data-act="assess">Run assessment</button></div>
+    <p class="hint">Real weather replay + field reports → hazard, need and evidence confidence per mesh. Low confidence never lowers aid.</p>
+    <div id="meshes" class="cards"></div>
+    <details><summary>Field reports (classified)</summary><div id="reports"></div></details>
+  </section>
+
+  <section id="s2">
+    <div class="sec-head"><span class="num">2</span><h2>Donor pool</h2></div>
+    <p class="hint">One campaign on screen, separate funds and rules per donor on the ledger.</p>
+    <div id="donors" class="cards"></div>
+    <div id="alloc"></div>
+  </section>
+
+  <section id="s3">
+    <div class="sec-head"><span class="num">3</span><h2>Verified eligibility</h2></div>
+    <p class="hint">Mock government registry check → XRPL Credentials issued by the municipality account.</p>
+    <table id="residents" class="tbl"></table>
+  </section>
+
+  <section id="s4">
+    <div class="sec-head"><span class="num">4</span><h2>Programmable disbursement</h2>
+      <button data-act="disburse">Lock aid in escrow</button>
+      <button data-act="next-day" class="ghost">Day + 1: reassess &amp; daily tranche</button></div>
+    <p class="hint">One TokenEscrow per donor × resident. Release needs the credential check; deadlines are on the ledger.</p>
+    <table id="escrows" class="tbl"></table>
+  </section>
+
+  <section id="s5">
+    <div class="sec-head"><span class="num">5</span><h2>PaperClaim · relief hub</h2><a class="btn ghost" href="/hub.html" target="_blank">Open hub scanner</a></div>
+    <p class="hint">No phone, no signal: a paper voucher with a claim ID. The hub verifies and releases; the QR holds no secret.</p>
+    <div id="vouchers" class="cards"></div>
+  </section>
+
+  <section id="s6">
+    <div class="sec-head"><span class="num">6</span><h2>Expiry &amp; reversion</h2>
+      <button data-act="keeper">Run keeper now</button></div>
+    <p class="hint">Unclaimed escrows expire on the ledger; the keeper submits EscrowCancel and each donor gets its own funds back (auto every 20 s).</p>
+    <div id="reverted"></div>
+  </section>
+
+  <section id="s7">
+    <div class="sec-head"><span class="num">7</span><h2>Audit trail</h2>
+      <button data-act="reset" class="ghost danger">Reset demo</button></div>
+    <ol id="activity" class="feed"></ol>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -8,7 +8,7 @@ import path from 'node:path'
 import { convertStringToHex } from 'xrpl'
 import { makeCondition, rlusd, submit, toRippleTime } from '../scripts/lib.mjs'
 
-const STORE = process.env.RELIEF_STORE ?? 'data/escrows.json'
+const STORE = process.env.RELIEF_STORE ?? `${process.env.DATA_DIR ?? 'data'}/escrows.json`
 const LSF_ACCEPTED = 0x00010000
 
 export const credentialType = (name) => convertStringToHex(name)
@@ -27,6 +27,7 @@ function writeStore(s) {
 }
 function putRecord(key, rec) {
   const s = loadStore()
+  if (s.escrows[key] && s.escrows[key].status !== 'failed') throw new Error(`refusing to overwrite escrow record ${key} (${s.escrows[key].status})`)
   s.escrows[key] = rec
   writeStore(s)
 }
@@ -97,7 +98,14 @@ const memo = (obj) => ({
   },
 })
 
-export async function createAidEscrow(client, donorWallet, { donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount, expiresInSeconds, rule }) {
+export async function createAidEscrow(client, donorWallet, opts) {
+  // An unresolved create from this donor may still validate with the sequence autofill would reuse.
+  const unresolved = Object.values(loadStore().escrows).filter((e) => e.owner === donorWallet.address && e.status === 'pending')
+  if (unresolved.length) throw new Error(`donor ${donorWallet.address} has ${unresolved.length} unresolved escrow create(s); run the keeper to reconcile first`)
+  return createAidEscrowUnchecked(client, donorWallet, opts)
+}
+
+async function createAidEscrowUnchecked(client, donorWallet, { donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount, expiresInSeconds, rule }) {
   const cond = makeCondition()
   const cancelAfter = toRippleTime(new Date(Date.now() + expiresInSeconds * 1000))
   const prepared = await client.autofill({
@@ -115,12 +123,17 @@ export async function createAidEscrow(client, donorWallet, { donorId, beneficiar
   putRecord(key, {
     owner: donorWallet.address, seq, donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount,
     rule, cancelAfter, condition: cond.condition, fulfillment: cond.fulfillment, status: 'pending',
+    lastLedgerSequence: prepared.LastLedgerSequence,
   })
   let res
   try {
     res = await submit(client, donorWallet, prepared)
   } catch (e) {
-    patchRecord(key, { status: 'failed', error: e.message })
+    // The response may be lost even though the ledger validated it: decide from the ledger, not the error.
+    const onLedger = await escrowExists(client, donorWallet.address, seq).catch(() => null)
+    if (onLedger) { patchRecord(key, { status: 'locked', note: 'confirmed on ledger after submit error' }); return { seq, hash: null, cancelAfter } }
+    // Not visible yet does not mean failed: it may still validate until LastLedgerSequence. The keeper decides.
+    patchRecord(key, { status: 'pending', error: e.message })
     throw e
   }
   patchRecord(key, { status: 'locked', createHash: res.hash })
@@ -150,11 +163,31 @@ export async function authorizeAndFinish(client, key, submitter, { issuer }) {
   return { ok: true, hash: res.hash }
 }
 
-// Keeper: cancels every locked escrow whose CancelAfter has passed on the validated ledger.
+export async function escrowExists(client, owner, seq) {
+  try {
+    await client.request({ command: 'ledger_entry', escrow: { owner, seq }, ledger_index: 'validated' })
+    return true
+  } catch (e) {
+    if (String(e?.data?.error ?? e.message).includes('entryNotFound')) return false
+    throw e
+  }
+}
+
+// Keeper: first reconciles records left 'pending' by an interrupted creation (ledger decides), then
+// cancels every locked escrow whose CancelAfter has passed on the validated ledger.
 // Each outcome is saved immediately; an escrow already gone from the ledger is reconciled, not retried forever.
 export async function runKeeper(client, keeperWallet) {
   const { closeTime } = await validatedLedger(client)
+  const ledgerIndex = (await client.request({ command: 'ledger', ledger_index: 'validated' })).result.ledger_index
   const done = []
+  for (const [key, rec] of Object.entries(loadStore().escrows)) {
+    if (rec.status !== 'pending') continue
+    const exists = await escrowExists(client, rec.owner, rec.seq).catch(() => null)
+    if (exists === true) patchRecord(key, { status: 'locked' })
+    // once a validated ledger is past LastLedgerSequence the create can never validate: safe to call it failed
+    else if (exists === false && rec.lastLedgerSequence && ledgerIndex > rec.lastLedgerSequence) patchRecord(key, { status: 'failed' })
+    else if (exists === false && !rec.lastLedgerSequence && rec.cancelAfter < closeTime) patchRecord(key, { status: 'failed' }) // older records: past the deadline it cannot matter
+  }
   for (const [key, rec] of Object.entries(loadStore().escrows)) {
     if (rec.status !== 'locked' || rec.cancelAfter >= closeTime) continue
     try {
@@ -178,3 +211,18 @@ export async function runKeeper(client, keeperWallet) {
 }
 
 export const newClaimId = () => 'RM-' + crypto.randomBytes(5).toString('hex').toUpperCase()
+
+// Issuer revokes a credential (used to reset the demo, and to model revocation).
+export async function deleteCredential(client, issuerWallet, subject, name) {
+  return submit(client, issuerWallet, {
+    TransactionType: 'CredentialDelete',
+    Account: issuerWallet.address,
+    Subject: subject,
+    Issuer: issuerWallet.address,
+    CredentialType: credentialType(name),
+  })
+}
+
+// Escrow records for one beneficiary, fulfillments included: only for the authorization service's own use.
+export const recordsFor = (beneficiary) =>
+  Object.entries(loadStore().escrows).filter(([, r]) => r.beneficiary === beneficiary).map(([key, r]) => ({ key, ...r, fulfillment: undefined }))

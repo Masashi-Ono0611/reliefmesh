@@ -1,0 +1,9 @@
+{
+  "note": "Synthetic mock government resident registry. No real personal data. Each resident maps to a Testnet wallet role from .env.",
+  "residents": [
+    { "mockId": "SYN-0001", "displayName": "Resident A", "mesh": "MESH-A", "age": 78, "vulnerable": true, "connected": true, "walletRole": "benA" },
+    { "mockId": "SYN-0002", "displayName": "Resident B", "mesh": "MESH-C", "age": 81, "vulnerable": false, "connected": false, "walletRole": "benB" },
+    { "mockId": "SYN-0003", "displayName": "Resident C", "mesh": "MESH-B", "age": 74, "vulnerable": true, "connected": true, "walletRole": "benC" },
+    { "mockId": "SYN-0099", "displayName": "Applicant X", "mesh": "OUTSIDE", "age": 40, "vulnerable": false, "connected": true, "walletRole": null }
+  ]
+}
