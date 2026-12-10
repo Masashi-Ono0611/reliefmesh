@@ -28,6 +28,10 @@ const results = [
   ['never validated, past LastLedgerSequence -> failed', after[`${w.donorA.address}:999999990`].status === 'failed'],
   ['not yet visible, within LastLedgerSequence -> pending', after[`${w.donorA.address}:999999991`].status === 'pending'],
 ]
+// guard: while donorA has an unresolved create, no new escrow from donorA (sequence could be reused)
+const blocked = await createAidEscrow(client, w.donorA, { donorId: 'donorA', beneficiary: w.benA.address, beneficiaryRef: 'TEST', meshId: 'T', programId: 'TEST', ruleVersion: 't', amount: 1, expiresInSeconds: 45, rule })
+  .then(() => false, (e) => /unresolved escrow create/.test(e.message))
+results.push(['new create refused while a create from the same donor is unresolved', blocked])
 // clean up: let the real 1 RLUSD escrow expire and revert to donorA
 await waitForLedgerTime(client, r.cancelAfter)
 await runKeeper(client, w.hub)

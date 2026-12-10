@@ -47,7 +47,7 @@ The dashboard is the **operator console** (municipality + programme staff); in a
 
 **Run assessment** → **Verify ID** for SYN-0001, SYN-0002, SYN-0003 and SYN-0099 (rejected) → **Lock aid in escrow** → **Claim** SYN-0001's two escrows → **Open hub scanner**, then paste SYN-0002's voucher ID and redeem; redeem it again to see it rejected → **Day + 1** → wait for SYN-0003's 2-minute window to lapse; the keeper reverts it. **Reset demo** revokes the demo credentials and archives the escrow vault, once no escrow is locked.
 
-Tests against Testnet: `BASE=http://localhost:3000 bash scripts/smoke-api.sh` (15 API checks on a fresh instance: eligibility, idempotent disbursement, claim ownership, hub key, voucher replay, day 2) and `node scripts/test-reconcile.mjs` (crash recovery: a lost submit response is confirmed from the ledger, a create past its LastLedgerSequence is marked failed, one still in its window stays pending).
+Tests against Testnet: `BASE=http://localhost:3000 bash scripts/smoke-api.sh` (15 API checks on a fresh instance: eligibility, idempotent disbursement, claim ownership, hub key, voucher replay, day 2) and `node scripts/test-reconcile.mjs` (crash recovery: a lost submit response is confirmed from the ledger, a create past its LastLedgerSequence is marked failed, one still in its window stays pending, and a donor with an unresolved create cannot start another).
 
 CLI equivalents: `node scripts/p0-escrow-spike.mjs` (RLUSD escrow create / finish / expire / cancel) and `node scripts/p1-flow.mjs` (all four layers, headless).
 

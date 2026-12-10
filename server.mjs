@@ -186,7 +186,7 @@ async function redeemVoucher(claimId) {
     if (released) return { ok: true, status: v.status, released, total: states.length, results: [] } // settled earlier; report what was paid
     return { ok: false, reason: v.status === 'void' ? 'nothing left to release (expired)' : 'nothing to release' }
   }
-  return { ok: results.some((r) => r.ok), status: v.status, released, total: states.length, results }
+  return { ok: released > 0, status: v.status, released, total: states.length, results }
 }
 
 // Day 2: re-assess, then open small daily tranches with a short window. Residents who could not report
@@ -202,6 +202,7 @@ async function nextDay() {
     const ms = meshScore(res.mesh)
     if (!ms || ms.hazard < 50) continue
     const program = `${SCENARIO.event.id}:day${day}`
+    if (recordsFor(wallet.address).some((e) => e.programId === program && e.status === 'pending')) throw new Error(`day ${day} tranche for ${res.mockId} is unresolved; run the keeper, then retry`)
     if (recordsFor(wallet.address).some((e) => e.programId === program && e.status !== 'failed')) {
       if (!res.connected) ensureVoucher(res, wallet, program, { day })
       continue

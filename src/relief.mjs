@@ -27,6 +27,7 @@ function writeStore(s) {
 }
 function putRecord(key, rec) {
   const s = loadStore()
+  if (s.escrows[key] && s.escrows[key].status !== 'failed') throw new Error(`refusing to overwrite escrow record ${key} (${s.escrows[key].status})`)
   s.escrows[key] = rec
   writeStore(s)
 }
@@ -97,7 +98,14 @@ const memo = (obj) => ({
   },
 })
 
-export async function createAidEscrow(client, donorWallet, { donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount, expiresInSeconds, rule }) {
+export async function createAidEscrow(client, donorWallet, opts) {
+  // An unresolved create from this donor may still validate with the sequence autofill would reuse.
+  const unresolved = Object.values(loadStore().escrows).filter((e) => e.owner === donorWallet.address && e.status === 'pending')
+  if (unresolved.length) throw new Error(`donor ${donorWallet.address} has ${unresolved.length} unresolved escrow create(s); run the keeper to reconcile first`)
+  return createAidEscrowUnchecked(client, donorWallet, opts)
+}
+
+async function createAidEscrowUnchecked(client, donorWallet, { donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount, expiresInSeconds, rule }) {
   const cond = makeCondition()
   const cancelAfter = toRippleTime(new Date(Date.now() + expiresInSeconds * 1000))
   const prepared = await client.autofill({
@@ -178,6 +186,7 @@ export async function runKeeper(client, keeperWallet) {
     if (exists === true) patchRecord(key, { status: 'locked' })
     // once a validated ledger is past LastLedgerSequence the create can never validate: safe to call it failed
     else if (exists === false && rec.lastLedgerSequence && ledgerIndex > rec.lastLedgerSequence) patchRecord(key, { status: 'failed' })
+    else if (exists === false && !rec.lastLedgerSequence && rec.cancelAfter < closeTime) patchRecord(key, { status: 'failed' }) // older records: past the deadline it cannot matter
   }
   for (const [key, rec] of Object.entries(loadStore().escrows)) {
     if (rec.status !== 'locked' || rec.cancelAfter >= closeTime) continue
