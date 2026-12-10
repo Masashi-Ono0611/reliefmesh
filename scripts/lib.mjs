@@ -60,11 +60,12 @@ export function makeCondition(preimage = crypto.randomBytes(32)) {
 // XRPL time = seconds since 2000-01-01T00:00:00Z
 export const toRippleTime = (date) => Math.floor(date.getTime() / 1000) - 946684800
 
+const ENV_FILE = process.env.DOTENV_CONFIG_PATH ?? '.env'
 export function appendEnv(lines) {
-  const prev = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : ''
+  const prev = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : ''
   const sep = prev && !prev.endsWith('\n') ? '\n' : ''
-  fs.appendFileSync('.env', sep + lines.join('\n') + '\n', { mode: 0o600 })
-  fs.chmodSync('.env', 0o600) // mode above only applies on creation
+  fs.appendFileSync(ENV_FILE, sep + lines.join('\n') + '\n', { mode: 0o600 })
+  fs.chmodSync(ENV_FILE, 0o600) // mode above only applies on creation
 }
 
 export async function rlusdBalance(client, address) {

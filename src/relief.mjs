@@ -8,7 +8,7 @@ import path from 'node:path'
 import { convertStringToHex } from 'xrpl'
 import { makeCondition, rlusd, submit, toRippleTime } from '../scripts/lib.mjs'
 
-const STORE = process.env.RELIEF_STORE ?? 'data/escrows.json'
+const STORE = process.env.RELIEF_STORE ?? `${process.env.DATA_DIR ?? 'data'}/escrows.json`
 const LSF_ACCEPTED = 0x00010000
 
 export const credentialType = (name) => convertStringToHex(name)
@@ -178,3 +178,18 @@ export async function runKeeper(client, keeperWallet) {
 }
 
 export const newClaimId = () => 'RM-' + crypto.randomBytes(5).toString('hex').toUpperCase()
+
+// Issuer revokes a credential (used to reset the demo, and to model revocation).
+export async function deleteCredential(client, issuerWallet, subject, name) {
+  return submit(client, issuerWallet, {
+    TransactionType: 'CredentialDelete',
+    Account: issuerWallet.address,
+    Subject: subject,
+    Issuer: issuerWallet.address,
+    CredentialType: credentialType(name),
+  })
+}
+
+// Escrow records for one beneficiary, fulfillments included: only for the authorization service's own use.
+export const recordsFor = (beneficiary) =>
+  Object.entries(loadStore().escrows).filter(([, r]) => r.beneficiary === beneficiary).map(([key, r]) => ({ key, ...r, fulfillment: undefined }))

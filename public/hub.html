@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReliefMesh · Relief hub</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="hub">
+<header class="top"><div><h1>Relief hub</h1><p class="sub">Authorized redemption point · PaperClaim</p></div></header>
+<main>
+  <section>
+    <h2>Scan or type the claim ID</h2>
+    <ol class="steps">
+      <li>Check the person's ID against the voucher (mock ID).</li>
+      <li>Redeem: the hub verifies the voucher is unused and the resident's credential on the ledger, then releases each donor's escrow.</li>
+      <li>Hand over cash or goods locally; settlement is already on the ledger.</li>
+    </ol>
+    <form id="f"><input id="claim" placeholder="RM-XXXXXXXXXX" autocomplete="off"><button>Verify &amp; redeem</button></form>
+    <div id="out"></div>
+  </section>
+</main>
+<script>
+const q = new URLSearchParams(location.search).get('claim')
+if (q) document.getElementById('claim').value = q
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const out = document.getElementById('out')
+  out.innerHTML = '<p class="fine">Verifying on XRPL…</p>'
+  const r = await fetch('/api/hub/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ claimId: document.getElementById('claim').value }) })
+  const j = await r.json()
+  if (!r.ok || !j.ok) { out.innerHTML = `<div class="verdict bad">Rejected: ${(j.error || j.reason || 'denied').replace(/</g, '&lt;')}</div>`; return }
+  out.innerHTML = '<div class="verdict ok">Redeemed</div>' + j.results.map((x) =>
+    x.ok ? `<div class="rev">Released ${x.key} · <a target=_blank href="https://testnet.xrpl.org/transactions/${x.hash}">EscrowFinish ↗</a></div>`
+         : `<div class="rev bad">Not released ${x.key}: ${x.reason}</div>`).join('')
+})
+</script>
+</body>
+</html>
