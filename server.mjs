@@ -182,7 +182,10 @@ async function redeemVoucher(claimId) {
   if (allDone) { v.status = released === states.length ? 'redeemed' : released ? 'closed' : 'void'; v.redeemedAt = new Date().toISOString() } else v.status = 'partial'
   v.released = released; v.total = states.length
   save()
-  if (!results.length) return { ok: false, reason: v.status === 'void' ? 'nothing left to release (expired)' : 'nothing to release' }
+  if (!results.length) {
+    if (released) return { ok: true, status: v.status, released, total: states.length, results: [] } // settled earlier; report what was paid
+    return { ok: false, reason: v.status === 'void' ? 'nothing left to release (expired)' : 'nothing to release' }
+  }
   return { ok: results.some((r) => r.ok), status: v.status, released, total: states.length, results }
 }
 
@@ -219,6 +222,11 @@ async function nextDay() {
 
 async function keeper() {
   const done = await runKeeper(client, w.hub)
+  // escrows confirmed late (pending -> locked) for residents without a phone still need a voucher
+  for (const res of REGISTRY.filter((r) => !r.connected && walletOf(r))) {
+    const wallet = walletOf(res)
+    for (const program of new Set(recordsFor(wallet.address).filter((e) => e.status === 'locked').map((e) => e.programId))) ensureVoucher(res, wallet, program)
+  }
   for (const d of done) log(d.hash ? 'revert' : 'denied', d.hash ? `Keeper: escrow ${d.key} expired unclaimed, EscrowCancel returned it to the donor` : `Keeper: ${d.key} ${d.error}`, d.hash)
   return done
 }

@@ -115,6 +115,7 @@ export async function createAidEscrow(client, donorWallet, { donorId, beneficiar
   putRecord(key, {
     owner: donorWallet.address, seq, donorId, beneficiary, beneficiaryRef, meshId, programId, ruleVersion, amount,
     rule, cancelAfter, condition: cond.condition, fulfillment: cond.fulfillment, status: 'pending',
+    lastLedgerSequence: prepared.LastLedgerSequence,
   })
   let res
   try {
@@ -123,7 +124,8 @@ export async function createAidEscrow(client, donorWallet, { donorId, beneficiar
     // The response may be lost even though the ledger validated it: decide from the ledger, not the error.
     const onLedger = await escrowExists(client, donorWallet.address, seq).catch(() => null)
     if (onLedger) { patchRecord(key, { status: 'locked', note: 'confirmed on ledger after submit error' }); return { seq, hash: null, cancelAfter } }
-    patchRecord(key, { status: onLedger === false ? 'failed' : 'pending', error: e.message })
+    // Not visible yet does not mean failed: it may still validate until LastLedgerSequence. The keeper decides.
+    patchRecord(key, { status: 'pending', error: e.message })
     throw e
   }
   patchRecord(key, { status: 'locked', createHash: res.hash })
@@ -168,12 +170,14 @@ export async function escrowExists(client, owner, seq) {
 // Each outcome is saved immediately; an escrow already gone from the ledger is reconciled, not retried forever.
 export async function runKeeper(client, keeperWallet) {
   const { closeTime } = await validatedLedger(client)
+  const ledgerIndex = (await client.request({ command: 'ledger', ledger_index: 'validated' })).result.ledger_index
   const done = []
   for (const [key, rec] of Object.entries(loadStore().escrows)) {
     if (rec.status !== 'pending') continue
     const exists = await escrowExists(client, rec.owner, rec.seq).catch(() => null)
     if (exists === true) patchRecord(key, { status: 'locked' })
-    else if (exists === false && rec.cancelAfter < closeTime) patchRecord(key, { status: 'failed' }) // its sequence can no longer create it in time to matter
+    // once a validated ledger is past LastLedgerSequence the create can never validate: safe to call it failed
+    else if (exists === false && rec.lastLedgerSequence && ledgerIndex > rec.lastLedgerSequence) patchRecord(key, { status: 'failed' })
   }
   for (const [key, rec] of Object.entries(loadStore().escrows)) {
     if (rec.status !== 'locked' || rec.cancelAfter >= closeTime) continue
