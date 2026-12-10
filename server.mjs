@@ -110,6 +110,19 @@ async function verifyEligibility(mockId) {
   return { ok: true, granted: grants }
 }
 
+// Any locked escrow of a disconnected resident that no voucher references gets one (also heals a crash
+// between escrow creation and voucher persistence).
+function ensureVoucher(res, wallet, program, extra = {}) {
+  const referenced = new Set(Object.values(state.vouchers).flatMap((v) => v.escrowKeys ?? []))
+  const keys = recordsFor(wallet.address).filter((e) => e.programId === program && e.status === 'locked' && !referenced.has(e.key)).map((e) => e.key)
+  if (!keys.length) return null
+  const claimId = newClaimId()
+  state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, escrowKeys: keys, status: 'issued', issuedAt: new Date().toISOString(), ...extra }
+  save()
+  log('voucher', `PaperClaim voucher ${claimId} issued to ${res.mockId} (${res.mesh}: no phone / comms outage)${extra.day ? `, day ${extra.day}` : ''}`)
+  return claimId
+}
+
 async function disburse() {
   if (!state.assessment) throw new Error('run the assessment first')
   const created = []
@@ -120,7 +133,6 @@ async function disburse() {
     const program = `${SCENARIO.event.id}:day1`
     const mine = recordsFor(wallet.address).filter((e) => e.programId === program && e.status !== 'failed')
     const ms = meshScore(res.mesh)
-    const keysForVoucher = []
     const expires = res.walletRole === 'benC' ? DEMO_EXPIRY : BASE_EXPIRY
     for (const ent of entitlements(res, ms)) {
       if (mine.some((e) => e.donorId === ent.donor)) continue // already created once (any outcome): never recreate
@@ -131,13 +143,8 @@ async function disburse() {
       })
       log('escrow', `${ent.name} locked ${ent.amount} RLUSD for ${res.mockId} (${res.mesh}, ${ent.rule}), expires in ${Math.round(expires / 60)} min`, r.hash)
       created.push(escrowKey(w[ent.donor].address, r.seq))
-      keysForVoucher.push(escrowKey(w[ent.donor].address, r.seq))
     }
-    if (!res.connected && keysForVoucher.length) {
-      const claimId = newClaimId()
-      state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, escrowKeys: keysForVoucher, status: 'issued', issuedAt: new Date().toISOString() }
-      log('voucher', `PaperClaim voucher ${claimId} issued to ${res.mockId} (${res.mesh}: no phone / comms outage)`)
-    }
+    if (!res.connected) ensureVoucher(res, wallet, program)
   }
   save()
   return { created }
@@ -156,7 +163,8 @@ async function claim(key, mockId) {
 async function redeemVoucher(claimId) {
   const v = state.vouchers[claimId]
   if (!v) { log('denied', `Voucher ${claimId} rejected: unknown claim ID`); return { ok: false, reason: 'unknown claim ID' } }
-  if (v.status === 'redeemed') { log('denied', `Voucher ${claimId} rejected: already redeemed at ${v.redeemedAt}`); return { ok: false, reason: 'already redeemed' } }
+  if (['redeemed', 'closed', 'void'].includes(v.status)) { log('denied', `Voucher ${claimId} rejected: already ${v.status} at ${v.redeemedAt}`); return { ok: false, reason: `already ${v.status}` } }
+  if (!v.escrowKeys?.length) { log('denied', `Voucher ${claimId} rejected: issued by an older version without bound escrows, reissue it`); return { ok: false, reason: 'legacy voucher: reissue' } }
   const records = listEscrowRecords()
   const results = []
   for (const key of v.escrowKeys ?? []) { // only the escrows this voucher was issued for
@@ -167,12 +175,15 @@ async function redeemVoucher(claimId) {
     results.push({ key, ...r })
   }
   const after = listEscrowRecords()
-  const allDone = (v.escrowKeys ?? []).every((k) => after[k]?.status !== 'locked')
-  const anyReleased = (v.escrowKeys ?? []).some((k) => after[k]?.status === 'released')
-  if (allDone) { v.status = anyReleased ? 'redeemed' : 'void'; v.redeemedAt = new Date().toISOString() } else v.status = 'partial'
+  const states = v.escrowKeys.map((k) => after[k]?.status)
+  const allDone = states.every((st) => st !== 'locked' && st !== 'pending')
+  const released = states.filter((st) => st === 'released').length
+  // redeemed = everything paid; closed = settled but some escrows had expired/failed (underpaid, shown as such); void = nothing paid
+  if (allDone) { v.status = released === states.length ? 'redeemed' : released ? 'closed' : 'void'; v.redeemedAt = new Date().toISOString() } else v.status = 'partial'
+  v.released = released; v.total = states.length
   save()
   if (!results.length) return { ok: false, reason: v.status === 'void' ? 'nothing left to release (expired)' : 'nothing to release' }
-  return { ok: results.every((r) => r.ok), status: v.status, results }
+  return { ok: results.some((r) => r.ok), status: v.status, released, total: states.length, results }
 }
 
 // Day 2: re-assess, then open small daily tranches with a short window. Residents who could not report
@@ -188,7 +199,10 @@ async function nextDay() {
     const ms = meshScore(res.mesh)
     if (!ms || ms.hazard < 50) continue
     const program = `${SCENARIO.event.id}:day${day}`
-    if (recordsFor(wallet.address).some((e) => e.programId === program)) continue
+    if (recordsFor(wallet.address).some((e) => e.programId === program && e.status !== 'failed')) {
+      if (!res.connected) ensureVoucher(res, wallet, program, { day })
+      continue
+    }
     const r = await createAidEscrow(client, w.donorA, {
       donorId: 'donorA', beneficiary: wallet.address, beneficiaryRef: res.mockId, meshId: res.mesh, programId: program,
       ruleVersion: `${RULE_VERSION}/daily`, amount: DONOR_PROGRAMS.donorA.dailyAmount, expiresInSeconds: DAILY_EXPIRY,
@@ -196,11 +210,7 @@ async function nextDay() {
     })
     log('escrow', `Day ${day} tranche: ${DONOR_PROGRAMS.donorA.dailyAmount} RLUSD locked for ${res.mockId}${res.connected ? '' : ' (no report received: kept in, routed to voucher)'}, claim window ${Math.round(DAILY_EXPIRY / 60)} min`, r.hash)
     created.push(r)
-    if (!res.connected) {
-      const claimId = newClaimId()
-      state.vouchers[claimId] = { claimId, mockId: res.mockId, mesh: res.mesh, beneficiary: wallet.address, escrowKeys: [escrowKey(w.donorA.address, r.seq)], status: 'issued', issuedAt: new Date().toISOString(), day }
-      log('voucher', `Day ${day} PaperClaim voucher ${claimId} issued to ${res.mockId}`)
-    }
+    if (!res.connected) ensureVoucher(res, wallet, program, { day })
   }
   state.day = day
   save()

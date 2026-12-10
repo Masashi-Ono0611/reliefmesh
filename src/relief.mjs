@@ -120,7 +120,10 @@ export async function createAidEscrow(client, donorWallet, { donorId, beneficiar
   try {
     res = await submit(client, donorWallet, prepared)
   } catch (e) {
-    patchRecord(key, { status: 'failed', error: e.message })
+    // The response may be lost even though the ledger validated it: decide from the ledger, not the error.
+    const onLedger = await escrowExists(client, donorWallet.address, seq).catch(() => null)
+    if (onLedger) { patchRecord(key, { status: 'locked', note: 'confirmed on ledger after submit error' }); return { seq, hash: null, cancelAfter } }
+    patchRecord(key, { status: onLedger === false ? 'failed' : 'pending', error: e.message })
     throw e
   }
   patchRecord(key, { status: 'locked', createHash: res.hash })
@@ -150,11 +153,28 @@ export async function authorizeAndFinish(client, key, submitter, { issuer }) {
   return { ok: true, hash: res.hash }
 }
 
-// Keeper: cancels every locked escrow whose CancelAfter has passed on the validated ledger.
+export async function escrowExists(client, owner, seq) {
+  try {
+    await client.request({ command: 'ledger_entry', escrow: { owner, seq }, ledger_index: 'validated' })
+    return true
+  } catch (e) {
+    if (String(e?.data?.error ?? e.message).includes('entryNotFound')) return false
+    throw e
+  }
+}
+
+// Keeper: first reconciles records left 'pending' by an interrupted creation (ledger decides), then
+// cancels every locked escrow whose CancelAfter has passed on the validated ledger.
 // Each outcome is saved immediately; an escrow already gone from the ledger is reconciled, not retried forever.
 export async function runKeeper(client, keeperWallet) {
   const { closeTime } = await validatedLedger(client)
   const done = []
+  for (const [key, rec] of Object.entries(loadStore().escrows)) {
+    if (rec.status !== 'pending') continue
+    const exists = await escrowExists(client, rec.owner, rec.seq).catch(() => null)
+    if (exists === true) patchRecord(key, { status: 'locked' })
+    else if (exists === false && rec.cancelAfter < closeTime) patchRecord(key, { status: 'failed' }) // its sequence can no longer create it in time to matter
+  }
   for (const [key, rec] of Object.entries(loadStore().escrows)) {
     if (rec.status !== 'locked' || rec.cancelAfter >= closeTime) continue
     try {

@@ -34,7 +34,8 @@ document.getElementById('f').addEventListener('submit', async (e) => {
   const r = await fetch('/api/hub/redeem', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-key': keyEl.value }, body: JSON.stringify({ claimId: document.getElementById('claim').value }) })
   const j = await r.json()
   if (!r.ok || !j.ok) { out.innerHTML = `<div class="verdict bad">Rejected: ${(j.error || j.reason || 'denied').replace(/</g, '&lt;')}</div>`; return }
-  out.innerHTML = `<div class="verdict ${j.status === 'redeemed' ? 'ok' : 'bad'}">${j.status === 'redeemed' ? 'Redeemed' : 'Partially redeemed: retry'}</div>` + j.results.map((x) =>
+  const label = { redeemed: 'Redeemed', closed: `Settled: ${j.released} of ${j.total} released (others expired)`, partial: `Partially redeemed (${j.released}/${j.total}): retry` }[j.status] || j.status
+  out.innerHTML = `<div class="verdict ${j.status === 'redeemed' ? 'ok' : 'bad'}">${label}</div>` + j.results.map((x) =>
     x.ok ? `<div class="rev">Released ${x.key} · <a target=_blank href="https://testnet.xrpl.org/transactions/${x.hash}">EscrowFinish ↗</a></div>`
          : `<div class="rev bad">Not released ${x.key}: ${String(x.reason).replace(/</g, '&lt;')}</div>`).join('')
 })
