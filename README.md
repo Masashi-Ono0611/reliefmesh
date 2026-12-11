@@ -1,8 +1,12 @@
 # ReliefMesh
 
-**Adaptive heat-wave relief on the XRP Ledger: programmable, expiring, auditable aid settled in RLUSD (Testnet).**
+**Disaster relief designed to reach people even when their phones go dark: programmable, expiring, auditable aid on the XRP Ledger, settled in RLUSD (Testnet).**
 
-Built for the XRPL Hackathon at Blockchain Kaigi 2026 (Tokyo), heatwave track.
+Built for the XRPL Hackathon at Blockchain Kaigi 2026 (Tokyo), challenge "Disaster Relief Disbursement with Time-Bound Aid".
+
+**Scenario.** In an earthquake, flood, hurricane or heat wave, a phone is how people get news and send an SOS. When part of a region loses power, phones die, the hardest-hit areas go silent, and silence looks like safety. ReliefMesh treats that silence as an information gap, not as safety: those areas keep their share and are routed to paper vouchers. **The demo replays one real case, a Tokyo heat day (2025-08-05)**, so the hazard inputs you see are heat data. The current scoring (`heat-v1`) handles heat only; another hazard needs its own hazard inputs and rule version, while the eligibility, escrow, voucher and expiry flows stay the same.
+
+Videos: [demo, 4:33](https://youtu.be/DDFesq_0LTM) (also in the repo) · [pitch, 3 min](https://youtu.be/p0emR-evulQ)
 
 > **One sentence:** ReliefMesh locks each donor's RLUSD in its own XRPL TokenEscrow per resident, releases it only after the resident's on-ledger Credential is checked, and lets the ledger itself return every unclaimed allocation to the donor who gave it, which a bank transfer or a database cannot do as well.
 

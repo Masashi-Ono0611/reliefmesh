@@ -26,7 +26,7 @@ Out of scope: real KYC / personal data, live government ID systems, mainnet RLUS
 
 AI oracle expectations: document data sources and the scoring method; judges will ask why a zone was flagged. Published assessments, pre-computed layers or synthetic feeds are fine.
 
-## Heatwave track (our choice)
+## Heatwave track (our demo case; the pitch frames it as partial blackouts in any disaster)
 
 A known vulnerable group, small payouts, claim windows of days, reversion at scale.
 
