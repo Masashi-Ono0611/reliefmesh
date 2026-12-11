@@ -6,7 +6,9 @@ Built for the XRPL Hackathon at Blockchain Kaigi 2026 (Tokyo), challenge "Disast
 
 **Scenario.** In an earthquake, flood, hurricane or heat wave, a phone is how people get news and send an SOS. When part of a region loses power, phones die, the hardest-hit areas go silent, and silence looks like safety. ReliefMesh treats that silence as an information gap, not as safety: those areas keep their share and are routed to paper vouchers. **The demo replays one real case, a Tokyo heat day (2025-08-05)**, so the hazard inputs you see are heat data. The current scoring (`heat-v1`) handles heat only; another hazard needs its own hazard inputs and rule version, while the eligibility, escrow, voucher and expiry flows stay the same.
 
-Videos: [demo, 4:33](https://youtu.be/DDFesq_0LTM) (also in the repo) · [pitch, 3 min](https://youtu.be/p0emR-evulQ)
+| ▶ Demo (4:33, live on Testnet) | ▶ Pitch (3 min) |
+|---|---|
+| [![Demo video](https://img.youtube.com/vi/DDFesq_0LTM/maxresdefault.jpg)](https://youtu.be/DDFesq_0LTM) | [![Pitch video](https://img.youtube.com/vi/p0emR-evulQ/maxresdefault.jpg)](https://youtu.be/p0emR-evulQ) |
 
 > **One sentence:** ReliefMesh locks each donor's RLUSD in its own XRPL TokenEscrow per resident, releases it only after the resident's on-ledger Credential is checked, and lets the ledger itself return every unclaimed allocation to the donor who gave it, which a bank transfer or a database cannot do as well.
 
@@ -15,6 +17,16 @@ Videos: [demo, 4:33](https://youtu.be/DDFesq_0LTM) (also in the repo) · [pitch,
 [demo/reliefmesh-demo.mp4](demo/reliefmesh-demo.mp4) (under 5 minutes, English narration and on-screen captions; subtitles in [demo/reliefmesh-demo.srt](demo/reliefmesh-demo.srt)). It was recorded by driving the real dashboard against XRPL Testnet: every credential, escrow, release, rejection and reversion in it is a live transaction. The narration is synthesized speech (OpenAI `gpt-4o-mini-tts`, voice `ash`) read from [demo/narration.json](demo/narration.json); the recording waits for each line, so voice and screen stay in step. Long waits for Testnet validation are fast-forwarded (8x, marked on screen); the narration is never sped up.
 
 Re-record with `bash scripts/make-demo-video.sh` (needs `npx playwright install chromium`, ffmpeg and python3). With one `demo/vo/<id>.wav` per line of `demo/narration.json` it records with narration; without them it records captions only. The clips are not in the repo.
+
+## At a glance
+
+All screenshots are from the demo video, recorded live on XRPL Testnet.
+
+| | |
+|---|---|
+| ![Disaster intelligence](docs/img/1-intelligence.jpg) **1. AI damage oracle.** Hazard, need and evidence confidence per area. Area C is hit hardest but offline, so it is flagged as an information gap and routed to paper vouchers. | ![Credentials](docs/img/2-credentials.jpg) **2. Verified eligibility.** After a mock registry check, the municipality issues XRPL Credentials (ELIGIBLE, VULNERABLE). The applicant outside the zones gets none. |
+| ![Escrows](docs/img/3-escrows-claimed.jpg) **3. Per-donor escrows.** One RLUSD TokenEscrow per donor and resident, with a deadline. Released only after the credentials are read from the ledger. | ![Paper voucher](docs/img/4-paper-voucher-redeemed.jpg) **4. PaperClaim.** A resident with no phone redeems a paper voucher at a relief hub. A second use is rejected. |
+| ![Late claim refused](docs/img/5-late-claim-refused.jpg) **5. Expiry.** A claim after the deadline is refused by the XRP Ledger itself (`tecNO_PERMISSION`). | ![EscrowCancel](docs/img/6-escrowcancel-explorer.jpg) **6. Reversion.** The keeper submits EscrowCancel and the donor gets its own RLUSD back, visible on the public explorer. |
 
 ## What it does
 
