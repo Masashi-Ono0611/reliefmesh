@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=data-rec
 PORT=3100
-rm -rf "$DIR" demo/raw demo/vo-proc && mkdir -p "$DIR" demo/raw
+rm -rf "$DIR" demo/raw demo/vo-proc demo/reliefmesh-demo.srt && mkdir -p "$DIR" demo/raw
 
 NARRATED=0
 if python3 -I -c 'import json,os,sys; d=json.load(open("demo/narration.json")); sys.exit(0 if all(os.path.isfile("demo/vo/%s.wav" % x["id"]) for x in d) else 1)'; then

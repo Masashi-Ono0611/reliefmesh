@@ -57,14 +57,17 @@ const badge = (on) => page.evaluate((v) => {
   }
   el.style.display = v ? 'block' : 'none'
 }, on)
-async function clickAndWait(locator, settle = 1500) {
-  await locator.click()
+async function timed(fn) { // run a Testnet wait; log it for fast-forwarding if it took long
   const s = Math.max(Date.now(), voEnd)
   await badge(true)
-  await page.waitForFunction(() => !document.body.classList.contains('busy'), null, { timeout: 180_000 })
+  await fn()
   await badge(false)
   const e = Date.now()
   if (e - s > 4000) ff.push([(s - t0) / 1000 + 0.5, (e - t0) / 1000 - 0.5])
+}
+async function clickAndWait(locator, settle = 1500) {
+  await locator.click()
+  await timed(() => page.waitForFunction(() => !document.body.classList.contains('busy'), null, { timeout: 180_000 }))
   await page.waitForLoadState('networkidle').catch(() => {}) // let the post-action refresh render
   await sleep(settle)
 }
@@ -121,10 +124,10 @@ await caption('The printed voucher: claim ID + QR, single use', 3000, 'n19')
 await page.goto(`${BASE}/hub.html?claim=${claimId}`); await sleep(800)
 await caption('At an authorized relief hub, staff check the ID and redeem the voucher', 3000, 'n20')
 await page.getByRole('button', { name: /Verify/ }).click()
-await page.locator('.verdict').waitFor({ timeout: 180_000 }); await sleep(1000)
+await timed(() => page.locator('.verdict').waitFor({ timeout: 180_000 })); await sleep(1000)
 await caption('Hub verified the credential on XRPL and released the escrow to the resident\'s custodial account', 4500, 'n21')
 await page.getByRole('button', { name: /Verify/ }).click()
-await page.locator('.verdict.bad').waitFor({ timeout: 60_000 })
+await timed(() => page.locator('.verdict.bad').waitFor({ timeout: 60_000 }))
 await caption('Same voucher again → <b>rejected</b>: single use', 3500, 'n22')
 await page.goto(BASE); await sleep(1500)
 
@@ -140,10 +143,17 @@ const left = async () => page.evaluate(() => {
   const row = [...document.querySelectorAll('#escrows tr')].find((r) => r.textContent.includes('SYN-0003') && r.querySelector('.status.locked'))
   return row ? row.children[5].textContent : 'none'
 })
+let cdStart = null // after the first (narrated) countdown line, the wait is fast-forwarded
 for (let i = 0; i < 40; i++) {
   const l = await left()
   if (l === 'expired' || l === 'none') break
+  if (i === 1) { cdStart = Math.max(Date.now(), voEnd); await badge(true) }
   await show('#s4', `SYN-0003's escrow expires in <b>${l}</b>. Nobody can move it early: the deadline is on the ledger`, 4000, i === 0 ? 'n26' : null)
+}
+if (cdStart) {
+  await badge(false)
+  const e = Date.now()
+  if (e - cdStart > 4000) ff.push([(cdStart - t0) / 1000 + 0.5, (e - t0) / 1000 - 0.5])
 }
 await sleep(4000)
 const late = page.locator('#escrows tr', { hasText: 'SYN-0003' }).getByRole('button', { name: 'Claim' })

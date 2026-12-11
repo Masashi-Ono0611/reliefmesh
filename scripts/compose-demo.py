@@ -17,6 +17,12 @@ dur = json.load(open("demo/vo-proc/durations.json"))
 text = {x["id"]: x["text"] for x in json.load(open("demo/narration.json"))}
 total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", raw],
                              capture_output=True, text=True, check=True).stdout)
+rate = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+                      "-of", "csv=p=0", raw], capture_output=True, text=True, check=True).stdout.strip()
+num, den = (rate.split("/") + ["1"])[:2]
+fps = float(num) / float(den)
+snap = lambda t: round(t * fps) / fps  # cut on frame boundaries so the remapped audio matches the cut video
+ff = [(snap(a), snap(b)) for a, b in ff]
 
 # segments: (start, end, speed)
 segs, pos = [], 0.0
