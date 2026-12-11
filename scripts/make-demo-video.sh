@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=data-rec
 PORT=3100
-rm -rf "$DIR" demo/raw demo/vo-proc demo/reliefmesh-demo.srt && mkdir -p "$DIR" demo/raw
+rm -rf "$DIR" demo/raw demo/vo-proc && mkdir -p "$DIR" demo/raw
 
 NARRATED=0
 if python3 -I -c 'import json,os,sys; d=json.load(open("demo/narration.json")); sys.exit(0 if all(os.path.isfile("demo/vo/%s.wav" % x["id"]) for x in d) else 1)'; then
@@ -50,6 +50,7 @@ if [ "$NARRATED" = 1 ]; then
 else
   ffmpeg -y -v error -i "$RAW" -filter:v "setpts=PTS/1.05,fps=30" -c:v libx264 -preset slow -crf 26 \
     -pix_fmt yuv420p -movflags +faststart -an demo/reliefmesh-demo.mp4
+  rm -f demo/reliefmesh-demo.srt  # narration subtitles would not match a captions-only video
 fi
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 demo/reliefmesh-demo.mp4)
 echo "VIDEO_OK narrated=$NARRATED duration=${DUR}s size=$(wc -c < demo/reliefmesh-demo.mp4) bytes"

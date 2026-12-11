@@ -46,7 +46,7 @@ const show = async (sel, text, ms, id = null) => { await voWait(); await page.ev
 const scrollTo = (sel, p = page) => p.locator(sel).scrollIntoViewIfNeeded().then(() => p.evaluate((s) => document.querySelector(s).scrollIntoView({ behavior: 'smooth', block: 'start' }), sel))
 // Long Testnet waits are logged so the video can fast-forward them (narration is never sped up).
 const ff = []
-const badge = (on) => page.evaluate((v) => {
+const badge = (on) => !VO ? null : page.evaluate((v) => { // fast-forwarding only happens in narrated takes
   let el = document.getElementById('__ff')
   if (!el) {
     el = document.createElement('div')
