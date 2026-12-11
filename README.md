@@ -1,10 +1,10 @@
 # ReliefMesh
 
-**Disaster relief that still reaches people when their phones go dark: programmable, expiring, auditable aid on the XRP Ledger, settled in RLUSD (Testnet).**
+**Disaster relief designed to reach people even when their phones go dark: programmable, expiring, auditable aid on the XRP Ledger, settled in RLUSD (Testnet).**
 
 Built for the XRPL Hackathon at Blockchain Kaigi 2026 (Tokyo), challenge "Disaster Relief Disbursement with Time-Bound Aid".
 
-**Scenario.** In an earthquake, flood, hurricane or heat wave, a phone is how people get news and send an SOS. When part of a region loses power, phones die, the hardest-hit areas go silent, and silence looks like safety. ReliefMesh treats that silence as an information gap, not as safety: those areas keep their share and are served by paper vouchers. The rules are not tied to one hazard. **The demo replays one real case, a Tokyo heat day (2025-08-05)**, so the hazard inputs you see are heat data; another hazard needs its own hazard inputs and rule version, while the eligibility, escrow, voucher and expiry flows stay the same.
+**Scenario.** In an earthquake, flood, hurricane or heat wave, a phone is how people get news and send an SOS. When part of a region loses power, phones die, the hardest-hit areas go silent, and silence looks like safety. ReliefMesh treats that silence as an information gap, not as safety: those areas keep their share and are routed to paper vouchers. **The demo replays one real case, a Tokyo heat day (2025-08-05)**, so the hazard inputs you see are heat data. The current scoring (`heat-v1`) handles heat only; another hazard needs its own hazard inputs and rule version, while the eligibility, escrow, voucher and expiry flows stay the same.
 
 Videos: [demo, 4:33](https://youtu.be/DDFesq_0LTM) (also in the repo) · [pitch, 3 min](https://youtu.be/p0emR-evulQ)
 
