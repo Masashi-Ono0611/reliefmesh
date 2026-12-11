@@ -9,3 +9,5 @@ data/
 refs/
 data-*/
 demo/raw/
+demo/vo/
+demo/vo-proc/

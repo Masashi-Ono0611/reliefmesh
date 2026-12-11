@@ -1,0 +1,132 @@
+1
+00:00:01,535 --> 00:00:11,787
+This is ReliefMesh: programmable, expiring and auditable heat-wave relief, settled in RLUSD on the XRP Ledger testnet.
+
+2
+00:00:12,142 --> 00:00:21,100
+We replay a real heat day in Tokyo, August fifth, 2025. Every action you will see is a live testnet transaction.
+
+3
+00:00:21,454 --> 00:00:26,261
+First, the assessment. We replay the weather and classify field reports.
+
+4
+00:00:26,565 --> 00:00:35,423
+Each mesh gets three scores: hazard, humanitarian need, and how confident we are in the evidence. The rules are deterministic.
+
+5
+00:00:35,777 --> 00:00:48,274
+Mesh C is the hottest, but its communications are down, so few reports arrive. Low confidence here means an information gap, not safety. So we route it to paper vouchers instead of cutting aid.
+
+6
+00:00:50,152 --> 00:00:55,144
+Field reports are classified, and near-duplicates are removed before they count.
+
+7
+00:00:55,545 --> 00:01:03,095
+Next, the donor pool. It looks like one campaign, but each donor keeps its own funds and its own rules on the ledger.
+
+8
+00:01:03,448 --> 00:01:13,228
+The National Fund pays base aid in flagged meshes. The International Fund only tops up when hazard is eighty or more and the household is vulnerable.
+
+9
+00:01:13,596 --> 00:01:19,918
+Now, eligibility. We check a mock government registry, and the municipality issues XRPL credentials.
+
+10
+00:01:22,134 --> 00:01:28,189
+This applicant lives outside the affected zones, so they are rejected, and no credential is issued.
+
+11
+00:01:28,543 --> 00:01:33,549
+The three residents in the zones are verified, and their credentials are written to the ledger.
+
+12
+00:01:44,605 --> 00:01:49,063
+All three are now eligible, and the vulnerable flag follows the registry.
+
+13
+00:01:49,419 --> 00:01:55,216
+Now we lock each donor's RLUSD in a separate token escrow for each resident.
+
+14
+00:02:01,046 --> 00:02:07,345
+One escrow per donor and resident, with memos and a deadline, set by Cancel After.
+
+15
+00:02:08,001 --> 00:02:15,667
+Resident one gets two escrows from two donors. Resident three will never claim, so their short window will expire.
+
+16
+00:02:16,025 --> 00:02:23,013
+Resident one claims. Our authorization service reads the credentials from the ledger, then finishes the escrow.
+
+17
+00:02:28,044 --> 00:02:32,844
+The money is released only after that check. Two donors, two separate trails.
+
+18
+00:02:33,222 --> 00:02:40,309
+Resident two has no phone. A paper voucher carries only a claim ID. No keys, and no secrets.
+
+19
+00:02:41,694 --> 00:02:47,469
+This is the printed voucher, with a claim ID and a QR code. It can be used once.
+
+20
+00:02:48,642 --> 00:02:53,921
+At an authorized relief hub, staff check the resident's ID and redeem the voucher.
+
+21
+00:02:56,925 --> 00:03:02,910
+The hub verifies the credential on the ledger, and releases the escrow to the resident's custodial account.
+
+22
+00:03:03,315 --> 00:03:07,588
+Try the same voucher again, and it is rejected. Single use.
+
+23
+00:03:09,459 --> 00:03:13,498
+On day two, we reassess and open small daily payments.
+
+24
+00:03:18,106 --> 00:03:24,921
+Each one has a short window. Resident two sent no report, but stays in, with a new paper voucher.
+
+25
+00:03:25,275 --> 00:03:28,396
+Now we wait for resident three's window to pass.
+
+26
+00:03:32,757 --> 00:03:35,949
+Resident three tries to claim after the deadline.
+
+27
+00:03:39,004 --> 00:03:41,915
+The XRP Ledger itself refuses it.
+
+28
+00:03:42,268 --> 00:03:44,945
+Our keeper cancels expired escrows.
+
+29
+00:03:48,204 --> 00:03:51,710
+The National Fund gets its own RLUSD back.
+
+30
+00:03:58,755 --> 00:04:01,983
+Anyone can verify this on the public testnet explorer.
+
+31
+00:04:04,261 --> 00:04:10,494
+Finally, the audit trail. Every credential, escrow, release and refund links to its transaction.
+
+32
+00:04:11,163 --> 00:04:15,707
+Donor balances show exactly what was released, and what came back.
+
+33
+00:04:16,061 --> 00:04:26,814
+ReliefMesh. Each donor's RLUSD is locked per resident, released only to verified residents, and returned by the ledger when nobody claims it.
+

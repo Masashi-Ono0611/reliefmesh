@@ -8,7 +8,9 @@ Built for the XRPL Hackathon at Blockchain Kaigi 2026 (Tokyo), heatwave track.
 
 ## Demo video
 
-[demo/reliefmesh-demo.mp4](demo/reliefmesh-demo.mp4) (under 5 minutes, captions only). It was recorded by driving the real dashboard against XRPL Testnet: every credential, escrow, release, rejection and reversion in it is a live transaction. Re-record with `bash scripts/make-demo-video.sh` (needs `npx playwright install chromium` and ffmpeg).
+[demo/reliefmesh-demo.mp4](demo/reliefmesh-demo.mp4) (under 5 minutes, English narration and on-screen captions; subtitles in [demo/reliefmesh-demo.srt](demo/reliefmesh-demo.srt)). It was recorded by driving the real dashboard against XRPL Testnet: every credential, escrow, release, rejection and reversion in it is a live transaction. The narration is synthesized speech (OpenAI `gpt-4o-mini-tts`, voice `ash`) read from [demo/narration.json](demo/narration.json); the recording waits for each line, so voice and screen stay in step. Long waits for Testnet validation are fast-forwarded (8x, marked on screen); the narration is never sped up.
+
+Re-record with `bash scripts/make-demo-video.sh` (needs `npx playwright install chromium`, ffmpeg and python3). With one `demo/vo/<id>.wav` per line of `demo/narration.json` it records with narration; without them it records captions only. The clips are not in the repo.
 
 ## What it does
 
